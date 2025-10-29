@@ -7,6 +7,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { Plus } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { useMutation } from "@tanstack/react-query";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import type { InsertWorkout } from "@shared/schema";
 
 export default function AddWorkoutDialog() {
   const [open, setOpen] = useState(false);
@@ -19,20 +22,53 @@ export default function AddWorkoutDialog() {
   });
   const { toast } = useToast();
 
+  const createWorkoutMutation = useMutation({
+    mutationFn: async (data: InsertWorkout) => {
+      return await apiRequest('POST', '/api/workouts', data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/workouts'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/dashboard-stats'] });
+      toast({
+        title: "Workout Added!",
+        description: `${formData.type} workout logged successfully.`,
+      });
+      setOpen(false);
+      setFormData({
+        type: "",
+        duration: "",
+        calories: "",
+        date: new Date().toISOString().split('T')[0],
+        notes: ""
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to add workout. Please try again.",
+        variant: "destructive"
+      });
+    }
+  });
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    console.log('Workout added:', formData);
-    toast({
-      title: "Workout Added!",
-      description: `${formData.type} workout logged successfully.`,
-    });
-    setOpen(false);
-    setFormData({
-      type: "",
-      duration: "",
-      calories: "",
-      date: new Date().toISOString().split('T')[0],
-      notes: ""
+    
+    if (!formData.type || !formData.duration || !formData.calories) {
+      toast({
+        title: "Validation Error",
+        description: "Please fill in all required fields.",
+        variant: "destructive"
+      });
+      return;
+    }
+
+    createWorkoutMutation.mutate({
+      type: formData.type,
+      duration: parseInt(formData.duration),
+      calories: parseInt(formData.calories),
+      date: formData.date,
+      notes: formData.notes || undefined
     });
   };
 
@@ -124,14 +160,16 @@ export default function AddWorkoutDialog() {
               variant="outline" 
               onClick={() => setOpen(false)}
               data-testid="button-cancel"
+              disabled={createWorkoutMutation.isPending}
             >
               Cancel
             </Button>
             <Button 
               type="submit"
               data-testid="button-submit"
+              disabled={createWorkoutMutation.isPending}
             >
-              Save Workout
+              {createWorkoutMutation.isPending ? "Saving..." : "Save Workout"}
             </Button>
           </div>
         </form>

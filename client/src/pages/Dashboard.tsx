@@ -1,79 +1,69 @@
-import { useState } from "react";
+import { useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
 import StatCard from "@/components/StatCard";
 import WorkoutChart from "@/components/WorkoutChart";
 import RecentWorkouts from "@/components/RecentWorkouts";
 import AddWorkoutDialog from "@/components/AddWorkoutDialog";
 import { Activity, Flame, Footprints, Scale } from "lucide-react";
+import type { Workout, Stat } from "@shared/schema";
+
+interface DashboardStats {
+  weight: { value: number; trend: { value: number; isPositive: boolean } };
+  workouts: { value: number; trend: { value: number; isPositive: boolean } };
+  calories: { value: number; trend: { value: number; isPositive: boolean } };
+  steps: { value: number };
+}
 
 export default function Dashboard() {
-  //todo: remove mock functionality
-  const [stats] = useState({
-    weight: { value: 72.5, unit: "kg", trend: { value: 2.3, isPositive: false } },
-    workouts: { value: 12, unit: "this week", trend: { value: 15, isPositive: true } },
-    calories: { value: "2,450", unit: "avg/day", trend: { value: 5, isPositive: true } },
-    steps: { value: "8,432", unit: "today" },
+  const { data: workouts = [], isLoading: workoutsLoading } = useQuery<Workout[]>({
+    queryKey: ['/api/workouts'],
   });
 
-  //todo: remove mock functionality
-  const weightData = [
-    { name: 'Mon', value: 74.2 },
-    { name: 'Tue', value: 73.8 },
-    { name: 'Wed', value: 73.5 },
-    { name: 'Thu', value: 73.2 },
-    { name: 'Fri', value: 72.9 },
-    { name: 'Sat', value: 72.7 },
-    { name: 'Sun', value: 72.5 },
-  ];
+  const { data: stats = [], isLoading: statsLoading } = useQuery<Stat[]>({
+    queryKey: ['/api/stats'],
+  });
 
-  //todo: remove mock functionality
-  const workoutData = [
-    { name: 'Mon', value: 45 },
-    { name: 'Tue', value: 60 },
-    { name: 'Wed', value: 30 },
-    { name: 'Thu', value: 75 },
-    { name: 'Fri', value: 45 },
-    { name: 'Sat', value: 90 },
-    { name: 'Sun', value: 60 },
-  ];
+  const { data: dashboardStats, isLoading: dashboardStatsLoading } = useQuery<DashboardStats>({
+    queryKey: ['/api/dashboard-stats'],
+  });
 
-  //todo: remove mock functionality
-  const recentWorkouts = [
-    {
-      id: '1',
-      type: 'running',
-      duration: 45,
-      calories: 420,
-      date: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000).toISOString(),
-    },
-    {
-      id: '2',
-      type: 'strength',
-      duration: 60,
-      calories: 350,
-      date: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString(),
-    },
-    {
-      id: '3',
-      type: 'yoga',
-      duration: 30,
-      calories: 150,
-      date: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString(),
-    },
-    {
-      id: '4',
-      type: 'cycling',
-      duration: 75,
-      calories: 580,
-      date: new Date(Date.now() - 4 * 24 * 60 * 60 * 1000).toISOString(),
-    },
-    {
-      id: '5',
-      type: 'hiit',
-      duration: 30,
-      calories: 320,
-      date: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString(),
-    },
-  ];
+  const weightData = useMemo(() => {
+    return stats.slice(-7).map(stat => ({
+      name: new Date(stat.date).toLocaleDateString('en-US', { weekday: 'short' }),
+      value: parseFloat(stat.weight || '0')
+    }));
+  }, [stats]);
+
+  const workoutDurationData = useMemo(() => {
+    const last7Days = Array.from({ length: 7 }, (_, i) => {
+      const date = new Date();
+      date.setDate(date.getDate() - (6 - i));
+      return date.toISOString().split('T')[0];
+    });
+
+    return last7Days.map(date => {
+      const dayWorkouts = workouts.filter(w => w.date === date);
+      const totalDuration = dayWorkouts.reduce((sum, w) => sum + w.duration, 0);
+      return {
+        name: new Date(date).toLocaleDateString('en-US', { weekday: 'short' }),
+        value: totalDuration
+      };
+    });
+  }, [workouts]);
+
+  const recentWorkouts = useMemo(() => {
+    return workouts.slice(0, 5);
+  }, [workouts]);
+
+  const isLoading = workoutsLoading || statsLoading || dashboardStatsLoading;
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center h-full">
+        <div className="text-muted-foreground">Loading dashboard...</div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -88,32 +78,32 @@ export default function Dashboard() {
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         <StatCard
           title="Weight"
-          value={stats.weight.value}
-          unit={stats.weight.unit}
+          value={dashboardStats?.weight.value || 0}
+          unit="kg"
           icon={Scale}
-          trend={stats.weight.trend}
+          trend={dashboardStats?.weight.trend}
           iconColor="text-chart-1"
         />
         <StatCard
           title="Workouts"
-          value={stats.workouts.value}
-          unit={stats.workouts.unit}
+          value={dashboardStats?.workouts.value || 0}
+          unit="this week"
           icon={Activity}
-          trend={stats.workouts.trend}
+          trend={dashboardStats?.workouts.trend}
           iconColor="text-chart-2"
         />
         <StatCard
           title="Calories"
-          value={stats.calories.value}
-          unit={stats.calories.unit}
+          value={dashboardStats?.calories.value.toLocaleString() || '0'}
+          unit="avg/day"
           icon={Flame}
-          trend={stats.calories.trend}
+          trend={dashboardStats?.calories.trend}
           iconColor="text-chart-4"
         />
         <StatCard
           title="Steps"
-          value={stats.steps.value}
-          unit={stats.steps.unit}
+          value={dashboardStats?.steps.value.toLocaleString() || '0'}
+          unit="today"
           icon={Footprints}
           iconColor="text-chart-3"
         />
@@ -129,14 +119,14 @@ export default function Dashboard() {
         />
         <WorkoutChart
           title="Workout Duration (Minutes)"
-          data={workoutData}
+          data={workoutDurationData}
           type="bar"
           dataKey="value"
           color="hsl(var(--chart-2))"
         />
       </div>
 
-      <RecentWorkouts workouts={recentWorkouts} />
+      {recentWorkouts.length > 0 && <RecentWorkouts workouts={recentWorkouts} />}
     </div>
   );
 }
